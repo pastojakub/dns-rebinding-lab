@@ -1,0 +1,127 @@
+# DNS Rebinding Lab — isolated teaching environment
+# One command:  docker compose up --build
+#
+# All services live on an isolated bridge network (10.88.0.0/24).
+# Only the victim browser uses the malicious DNS server as its resolver,
+# which is what makes the rebinding attack reproducible.
+
+services:
+  # ---------------------------------------------------------------------------
+  # Malicious authoritative DNS server.
+  # Answers rebind.lab with TTL 0: attacker IP first, internal IP after a delay.
+  # ---------------------------------------------------------------------------
+  dns-server:
+    build: ./dns-server
+    container_name: lab-dns
+    environment:
+      REBIND_HOST: rebind.lab
+      ATTACKER_IP: 10.88.0.10
+      INTERNAL_IP: 10.88.0.20
+      COLLECTOR_IP: 10.88.0.11
+      # After the attacker page arms the rebind, keep pointing at the attacker
+      # for this long (so the page + exploit load), then flip to internal.
+      REBIND_AFTER_SECONDS: "5"
+      # How long to hold the internal IP before auto-resetting for the next run.
+      INTERNAL_HOLD_SECONDS: "10"
+      UPSTREAM_DNS: 1.1.1.1
+    ports:
+      - "5355:53/udp"   # optional: inspect the resolver from the host
+    networks:
+      labnet:
+        ipv4_address: 10.88.0.53
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Attacker web server (Next.js) — the page the victim is lured to.
+  # Serves the exploit and an attacker-marker at /internal/secret so the
+  # exploit can tell which side of the rebind it is currently talking to.
+  # ---------------------------------------------------------------------------
+  attacker-web:
+    build: ./attacker-web
+    container_name: lab-attacker-web
+    environment:
+      PORT: "8080"
+      NODE_ENV: production
+      DNS_CONTROL_URL: "http://10.88.0.53:8053"
+    ports:
+      - "8081:8080"     # view the attacker page from the host (will NOT rebind from host)
+    networks:
+      labnet:
+        ipv4_address: 10.88.0.10
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Attacker collector (NestJS) — receives exfiltrated data, live dashboard.
+  # ---------------------------------------------------------------------------
+  attacker-collector:
+    build: ./attacker-collector
+    container_name: lab-attacker-collector
+    environment:
+      PORT: "9000"
+    ports:
+      - "9000:9000"     # dashboard: http://localhost:9000
+    networks:
+      labnet:
+        ipv4_address: 10.88.0.11
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Simulated internal service (NestJS) — the private target.
+  # No authentication: it trusts the network perimeter (the realistic mistake).
+  # Flip DEFENSE_ENABLED to true to turn on Host-header validation.
+  # ---------------------------------------------------------------------------
+  internal-service:
+    build: ./internal-service
+    container_name: lab-internal-service
+    environment:
+      PORT: "8080"
+      # ---- THE DEFENSE SWITCH ----
+      DEFENSE_ENABLED: "false"
+      ALLOWED_HOSTS: "internal.lab,internal.lab:8080,localhost,localhost:13001,127.0.0.1"
+    ports:
+      - "13001:8080"    # inspect the internal service from the host
+    networks:
+      labnet:
+        ipv4_address: 10.88.0.20
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Victim web client — real Firefox in a container, viewable via noVNC.
+  # Its ONLY resolver is the malicious DNS server, so rebinding just works.
+  # Open http://localhost:3002 in your own browser to watch/drive it.
+  # ---------------------------------------------------------------------------
+  victim-browser:
+    image: lscr.io/linuxserver/firefox:1158.0.1
+    container_name: lab-victim-browser
+    shm_size: "1gb"
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: Europe/Bratislava
+      TITLE: "VICTIM — Firefox (DNS Rebinding Lab)"
+      # The image launches `firefox ${FIREFOX_CLI}`. Use our tuned profile
+      # (DNS cache ~1s, no connection reuse) and open the attacker page.
+      FIREFOX_CLI: "-profile /config/ffprofile http://rebind.lab:8080"
+    dns:
+      - 10.88.0.53      # use the malicious resolver for everything
+    volumes:
+      - ./victim-browser/profile:/config/ffprofile
+    ports:
+      - "13002:3000"    # noVNC (http): open http://localhost:13002
+    networks:
+      - labnet
+    depends_on:
+      - dns-server
+      - attacker-web
+      - internal-service
+      - attacker-collector
+    restart: unless-stopped
+
+networks:
+  labnet:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.88.0.0/24

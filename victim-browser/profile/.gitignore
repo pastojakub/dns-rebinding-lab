@@ -1,0 +1,4 @@
+# Firefox writes its whole profile here at runtime — keep only user.js in git.
+*
+!.gitignore
+!user.js
