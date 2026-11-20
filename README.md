@@ -35,16 +35,39 @@ Private network: `10.88.0.0/24` — `dns=.53`, `attacker-web=.10`, `collector=.1
 docker compose up --build
 ```
 
-Wait until all five containers are up, then open two tabs in **your own** browser:
+Wait until all five containers are up, then open the **victim browser** in your
+own browser:
 
-1. **Victim browser** → <http://localhost:13002>
-   This is a real Firefox running inside a container (noVNC). It automatically
-   opens `http://rebind.lab:8080` — the attacker page. Watch the exploit run.
-2. **Attacker collector** → <http://localhost:9000>
-   The stolen data shows up here within ~15 seconds.
+- **Victim browser** → <http://localhost:13002>
+  This is a real Firefox running inside a container (noVNC). It opens
+  `http://rebind.lab:8080` — an **interactive exercise**.
+- (optional) **Attacker collector** → <http://localhost:9009>
+  The exfiltrated loot shows up here once you capture it.
 
-That's the whole attack: the victim only ever visited the attacker's site, yet
-the attacker walked away with data from the internal service.
+### The exercise (hands-on, no terminal needed)
+
+The attacker page is a guided, capture-the-flag exercise with four tasks. The
+student **writes the exploit themselves** — it runs in the page's real origin
+(`http://rebind.lab:8080`), so the rebinding is genuine:
+
+1. **Write & run the exploit.** A starter template with `// TODO`s is provided,
+   plus a *Zobraz riešenie* (show solution) button for a viewer. You fill in the
+   same-origin request, the rebind-detection condition (`source === 'internal-service'`),
+   and the capture. Helpers in scope: `arm()`, `sleep()`, `log()`, `fetch()`,
+   `exfiltrate()`, `submitFlag()`.
+2. **Capture & verify the FLAG** read from the internal service (`data.flag`).
+3. **Exfiltrate** the loot to the attacker's collector.
+4. **Switch hats to the defender:** enable the Host-header defense with one
+   click and re-run your exploit — this time it fails with **403**.
+
+Progress is tracked live (4 tasks) and persists across reloads.
+
+> **Teaching model:** solving the exploit from scratch live in class isn't
+> realistic (~15–30 min to understand and write it). The intended flow is:
+> the instructor **demonstrates** it (the *Zobraz riešenie* button fills the
+> finished exploit — no live typing), and students then **try it themselves**
+> as lab/homework, each running the lab on their own machine. A student-facing
+> walkthrough is in [`docs/EXERCISE.md`](docs/EXERCISE.md).
 
 > If the victim Firefox doesn't auto-open the page, click the address bar inside
 > the noVNC window and go to `http://rebind.lab:8080` manually.
@@ -53,24 +76,18 @@ the attacker walked away with data from the internal service.
 
 ## Run the DEFENSE and see the attack fail
 
-Open `docker-compose.yml`, find the `internal-service` service, and flip:
-
-```yaml
-    environment:
-      DEFENSE_ENABLED: "true"
-```
-
-Then restart just that service and re-run the attack:
-
-```bash
-docker compose up -d --build internal-service
-```
-
-Reload the attacker page in the victim browser. This time the rebind still
+This is **task 4 of the exercise**, done from the browser — no restart needed.
+On the attacker page, use the **"Staň sa obrancom"** panel to toggle the
+Host-header defense on, then click **▶ Spusti exploit** again. The rebind still
 happens, but the internal service inspects the `Host` header, sees the
 attacker's domain (`rebind.lab`) instead of its own, and returns **403**. The
-exploit log shows **ATTACK BLOCKED BY DEFENSE** and nothing reaches the
+console shows the 403, the defender task ticks green, and nothing reaches the
 collector.
+
+> The defense can also be pre-set at startup via `DEFENSE_ENABLED: "true"` in
+> `docker-compose.yml` (it seeds the initial state); the in-page toggle then
+> flips it at runtime through the internal service's `/lab/defense` control
+> endpoint.
 
 ---
 

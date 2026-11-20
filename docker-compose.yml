@@ -43,6 +43,9 @@ services:
       PORT: "8080"
       NODE_ENV: production
       DNS_CONTROL_URL: "http://10.88.0.53:8053"
+      # Out-of-band lab control: the defender step toggles the Host defense and
+      # the CTF step verifies the flag by proxying to the internal service.
+      INTERNAL_CONTROL_URL: "http://10.88.0.20:8080"
     ports:
       - "8081:8080"     # view the attacker page from the host (will NOT rebind from host)
     networks:
@@ -59,7 +62,7 @@ services:
     environment:
       PORT: "9000"
     ports:
-      - "9000:9000"     # dashboard: http://localhost:9000
+      - "9009:9000"     # dashboard: http://localhost:9009 (host 9000 is taken by another container)
     networks:
       labnet:
         ipv4_address: 10.88.0.11

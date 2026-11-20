@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { labState, LAB_FLAG } from './lab-state';
 
 /*
  * The "crown jewels" of the internal service. Entirely fake, lab-only data.
@@ -16,6 +17,8 @@ export class AppService {
         'This service has NO authentication. It trusts any client that can ' +
         'reach it on the internal network. That assumption is exactly what ' +
         'DNS rebinding breaks.',
+      // The capture-the-flag goal — only readable once the rebind succeeds.
+      flag: LAB_FLAG,
       secret: {
         adminUser: 'root',
         adminPassword: 'LAB-FAKE-sup3rs3cret!',
@@ -39,7 +42,7 @@ export class AppService {
         'You are talking to the simulated INTERNAL service. On a real network ' +
         'this would only be reachable from inside the perimeter.',
       endpoints: ['GET /', 'GET /health', 'GET /internal/secret'],
-      defenseEnabled: process.env.DEFENSE_ENABLED === 'true',
+      defenseEnabled: labState.defenseEnabled,
     };
   }
 }

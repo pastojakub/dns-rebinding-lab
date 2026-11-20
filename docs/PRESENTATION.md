@@ -1,6 +1,8 @@
 # Live demo script (DNS Rebinding)
 
-A suggested flow for presenting the lab. Total time: ~5–7 minutes.
+A suggested flow for presenting the lab as an **interactive exercise**: the
+student writes the exploit, captures a flag, then becomes the defender. Total
+time: ~8–12 minutes.
 
 ## Before you start
 
@@ -10,12 +12,12 @@ docker compose up --build        # wait until all 5 containers are "Up"
 
 Open these tabs in your own browser:
 
-- **Victim browser (noVNC):** <http://localhost:13002>
-- **Attacker collector:** <http://localhost:9000>
+- **Victim browser (noVNC):** <http://localhost:13002> (opens the exercise)
+- **Attacker collector:** <http://localhost:9009>
 - (optional) a terminal running `docker compose logs -f dns-server`
 
-Make sure `internal-service` has `DEFENSE_ENABLED: "false"` in
-`docker-compose.yml` for the first part.
+The exercise starts with the defense **off** (its default); task 4 turns it on
+from the page itself — no `docker-compose.yml` edit or restart needed.
 
 ---
 
@@ -32,24 +34,30 @@ Make sure `internal-service` has `DEFENSE_ENABLED: "false"` in
 
 ---
 
-## Part 2 — Run the attack (2 min)
+## Part 2 — Write and run the exploit (4 min)
 
 1. Switch to the **victim browser** tab (<http://localhost:13002>). Firefox is
-   already open on the attacker's page `http://rebind.lab:8080`.
+   open on the exercise at `http://rebind.lab:8080`.
    - Point out the **origin never changes**: it stays `http://rebind.lab:8080`.
-   - The on-screen log shows the stages: *delivering → waiting for rebind →
-     rebind detected → secret captured*.
+   - Show the four-task mission panel and the exploit editor.
 
-2. Within ~10–15 seconds the page shows **SECRET CAPTURED** and prints the stolen
-   internal data (admin password, API key, employee salaries…).
+2. Fill in the three `// TODO`s in the editor (or press *Zobraz riešenie* for a
+   passive audience):
+   - the same-origin request to `/internal/secret`,
+   - the rebind-detection condition `data.source === 'internal-service'`,
+   - the capture: `exfiltrate(data)` + `submitFlag(data.flag)`.
 
-3. Switch to the **collector** tab (<http://localhost:9000>). The same data is
+3. Click **▶ Spusti exploit**. The console logs each poll: `source=attacker`
+   while DNS still points at the attacker, then — after the rebind — the loot
+   appears, the **FLAG** verifies (🏁), and tasks 1–3 tick green.
+
+4. Switch to the **collector** tab (<http://localhost:9009>). The same data is
    now sitting on the attacker's server, tagged with
    `origin: http://rebind.lab:8080`.
    - Drive the point home: "The browser handed internal data to the attacker
      because, by hostname, it still looked like the same origin."
 
-4. (Optional) Show the `dns-server` logs: the same name `rebind.lab` first
+5. (Optional) Show the `dns-server` logs: the same name `rebind.lab` first
    resolved to the attacker IP, then flipped to the internal IP.
 
 ---
@@ -67,25 +75,18 @@ Mention that CORS is irrelevant here: after the rebind the request is
 
 ---
 
-## Part 4 — Turn on the defense (2 min)
+## Part 4 — Become the defender (2 min)
 
-1. In `docker-compose.yml`, set on `internal-service`:
+1. On the attacker page, scroll to **"Krok 4 — Staň sa obrancom"** and click
+   **Zapni obranu (validácia Host)**. (No restart — this flips the defense at
+   runtime via the internal service's `/lab/defense` control endpoint.)
 
-   ```yaml
-       DEFENSE_ENABLED: "true"
-   ```
+2. Click **▶ Spusti exploit** again.
+   - The rebind still happens, but the internal service now returns **403**.
+   - The console shows the 403, the **defender task ticks green**, and the
+     collector stays empty.
 
-2. Apply it:
-
-   ```bash
-   docker compose up -d internal-service
-   ```
-
-3. Back in the **victim browser**, reload `http://rebind.lab:8080`.
-   - This time the page ends in **ATTACK BLOCKED BY DEFENSE**.
-   - The collector stays empty.
-
-4. Show *why*: `docker compose logs internal-service` prints
+3. Show *why*: `docker compose logs internal-service` prints
 
    ```
    [HostGuard] BLOCKED request with untrusted Host="rebind.lab:8080" — possible DNS rebinding
@@ -96,14 +97,17 @@ Mention that CORS is irrelevant here: after the rebind the request is
    internal service doesn't recognize, so it refuses with 403. The attacker can
    never put *your* hostname in that header."
 
-5. Close with the other layers (auth, TLS, resolver anti-rebind, segmentation)
+4. Close with the other layers (auth, TLS, resolver anti-rebind, segmentation)
    from `docs/DEFENSE.md`.
 
 ---
 
 ## Reset between runs
 
-- The DNS auto-resets a few seconds after each capture — just **reload** the
-  victim page to run again.
-- To restart everything clean: `docker compose restart victim-browser`.
-- Remember to set `DEFENSE_ENABLED` back to `"false"` to demo the attack again.
+- The DNS auto-resets a few seconds after each run — just click **▶ Spusti
+  exploit** again.
+- To demo the attack succeeding again, toggle the defense back **off** on the
+  page (the button turns the Host validation off at runtime).
+- Task progress persists across reloads; to start fresh, clear the browser's
+  storage for the page, or run `docker compose restart internal-service` to
+  reset the runtime defense flag to its default (off).

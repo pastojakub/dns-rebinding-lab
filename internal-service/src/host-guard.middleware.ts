@@ -1,5 +1,6 @@
 import { Injectable, NestMiddleware, Logger } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
+import { labState } from './lab-state';
 
 /*
  * THE DEFENSE.
@@ -22,7 +23,8 @@ export class HostGuardMiddleware implements NestMiddleware {
   private readonly logger = new Logger('HostGuard');
 
   private get enabled(): boolean {
-    return process.env.DEFENSE_ENABLED === 'true';
+    // Runtime-toggleable (seeded from DEFENSE_ENABLED). See lab-state.ts.
+    return labState.defenseEnabled;
   }
 
   private get allowed(): string[] {
@@ -34,6 +36,12 @@ export class HostGuardMiddleware implements NestMiddleware {
 
   use(req: Request, res: Response, next: NextFunction) {
     const host = (req.headers.host || '').toLowerCase();
+
+    // Lab control plane (/lab/*) is out-of-band and always allowed, so the
+    // defender can toggle the defense even while the attacker origin is active.
+    if ((req.originalUrl || req.url || '').split('?')[0].startsWith('/lab')) {
+      return next();
+    }
 
     if (!this.enabled) {
       this.logger.verbose(`(defense off) allowing Host="${host}" ${req.method} ${req.url}`);
