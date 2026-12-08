@@ -1,9 +1,9 @@
 # Cvičenie: DNS Rebinding (pre študenta)
 
-Praktická úloha k prednáške o DNS rebindingu. Si v roli útočníka. Všetko okolo
-už máš pripravené: **návnadovú stránku**, **škodlivý DNS server** a **collector**
-na ukradnuté dáta. Tvojou úlohou je **dokončiť samotný exploit** a prečítať cez
-neho interné dáta obete.
+Praktická úloha k prednáške o DNS rebindingu. Si v roli útočníka. Okolo máš
+pripravené **návnadovú stránku** a **collector** na ukradnuté dáta. Tvojou úlohou
+je postaviť **samotný útok** — doplniť **škodlivý DNS (rebind)** aj **exploit** —
+a prečítať cez ne interné dáta obete.
 
 > ⏱️ **Koľko to trvá:** pochopiť mechanizmus a doplniť exploit zaberie zhruba
 > **15–30 minút**. Nie je to „klikni a hotovo" — treba porozumieť, prečo to
@@ -41,7 +41,38 @@ Otvor vo svojom prehliadači:
 
 ---
 
-## Čo je tvoj exploit
+## Časť 1 — škodlivý DNS (rebind)
+
+Najprv rozbehni samotný rebind. Dopĺňaš súbor:
+
+```
+dns-server/src/index.js
+```
+
+Je to tvoj autoritatívny DNS server pre `rebind.lab`. Celá obsluha dopytov je
+hotová; ty doplníš jednu funkciu `rebindAnswer(secondsSinceFirstSeen)` s dvoma
+`// TODO`:
+
+1. **Vyber IP.** Prvých `REBIND_AFTER` sekúnd vracaj IP útočníka (`10.88.0.10`),
+   aby sa načítala návnada a exploit. Potom vracaj IP internej služby
+   (`10.88.0.20`) — to je ten **rebind** (rovnaký názov, iná IP).
+2. **Vyber TTL.** Takú hodnotu, aby prehliadač záznam **vôbec necachoval** a pri
+   ďalšom spojení sa spýtal znova (a dostal novú IP).
+
+Súbor je mountnutý do kontajnera, takže po úprave stačí:
+
+```bash
+docker compose restart dns-server
+```
+
+Overíš v logu — má sa po pár sekundách preklopiť z `10.88.0.10` na `10.88.0.20`
+a TTL má byť 0:
+
+```bash
+docker compose logs -f dns-server
+```
+
+## Časť 2 — exploit
 
 Návnadová stránka pri načítaní automaticky spustí súbor:
 

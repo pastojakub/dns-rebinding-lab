@@ -47,31 +47,40 @@ own browser:
 
 ### The exercise (you are the attacker)
 
-Everything an attacker would have is already set up: the lure site, the
-malicious DNS and the collector. You complete the **exploit** itself —
-a real file, not a box on a page:
+The lure site and the collector are already set up. You build **both sides of
+the attack** yourself — real files, not boxes on a page.
 
+**1 — the malicious DNS (the rebind):** `dns-server/src/index.js`
+
+The dns2 server is wired up; you complete `rebindAnswer()` with two `// TODO`s —
+return the attacker IP first and the internal IP after `REBIND_AFTER` seconds,
+with a TTL that stops the browser from caching. Mounted as a volume:
+
+```bash
+docker compose restart dns-server    # apply your change, no rebuild
+docker compose logs -f dns-server    # watch it flip .10 -> .20 with ttl 0
 ```
-attacker-web/frontend/public/exploit.js
-```
+
+**2 — the exploit:** `attacker-web/frontend/public/exploit.js`
 
 It runs automatically in the victim's browser, in the page's real origin
-(`http://rebind.lab:8080`). The file ships with two `// TODO`s:
+(`http://rebind.lab:8080`). Two `// TODO`s:
 
 1. **Detect the rebind** — decide whether `/internal/secret` is now served by the
    internal service (hint: `data.source === 'internal-service'`).
 2. **Exfiltrate the loot** — POST the stolen object (including the `flag`) to the
    attacker's collector.
 
-No helper functions — just real `fetch`, `JSON` and `setTimeout`. `exploit.js`
-is **volume-mounted**, so editing it and reloading the victim page runs the new
-version with no rebuild. Watch it work in the victim's **DevTools console**
-(`F12`) and on the **collector** (<http://localhost:9009>).
+No helper functions — just real `fetch`, `JSON` and `setTimeout`. `exploit.js` is
+volume-mounted too, so editing it and reloading the victim page runs the new
+version. Watch it work in the victim's **DevTools console** (`F12`) and on the
+**collector** (<http://localhost:9009>).
 
-> **Run the finished exploit** (demo): copy the reference solution over the file,
-> then reload the page.
+> **Run the finished attack** (demo): copy both reference solutions, then restart
+> the DNS and reload the page.
 >
 > ```bash
+> cp dns-server/index.solution.js dns-server/src/index.js && docker compose restart dns-server
 > cp attacker-web/exploit.solution.js attacker-web/frontend/public/exploit.js
 > ```
 >
@@ -148,6 +157,8 @@ docker compose down -v             # ...and remove the network
 .
 ├─ docker-compose.yml        # the whole lab, one file
 ├─ dns-server/               # malicious authoritative DNS (Node + dns2)
+│   ├─ src/index.js          #   you complete rebindAnswer() (the rebind)
+│   └─ index.solution.js     #   reference solution (instructor/demo)
 ├─ attacker-web/             # lure site (NestJS backend + static React frontend)
 │   ├─ backend/              #   NestJS: serves the site + /internal/secret marker
 │   ├─ frontend/             #   Next.js (static export): the lure page + public/exploit.js

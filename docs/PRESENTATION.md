@@ -9,12 +9,15 @@ switch hats and defend. Total time: ~8–12 minutes.
 ```bash
 docker compose up --build        # wait until all 5 containers are "Up"
 
-# Use the finished exploit for the demo (the shipped file has TODOs):
+# The shipped DNS and exploit have TODOs (students complete them). Use the
+# finished versions for the demo:
+cp dns-server/index.solution.js dns-server/src/index.js
 cp attacker-web/exploit.solution.js attacker-web/frontend/public/exploit.js
+docker compose restart dns-server
 ```
 
-`exploit.js` is volume-mounted, so the copy takes effect on the next page
-reload — no rebuild.
+Both files are volume-mounted, so the copies take effect on `restart dns-server`
+and the next page reload — no rebuild.
 
 Open these tabs in your own browser:
 
