@@ -18,8 +18,8 @@ services:
       ATTACKER_IP: 10.88.0.10
       INTERNAL_IP: 10.88.0.20
       COLLECTOR_IP: 10.88.0.11
-      # After the attacker page arms the rebind, keep pointing at the attacker
-      # for this long (so the page + exploit load), then flip to internal.
+      # The first query auto-arms the rebind. Keep pointing at the attacker for
+      # this long (so the lure page + exploit load), then flip to internal.
       REBIND_AFTER_SECONDS: "5"
       # How long to hold the internal IP before auto-resetting for the next run.
       INTERNAL_HOLD_SECONDS: "10"
@@ -32,9 +32,9 @@ services:
     restart: unless-stopped
 
   # ---------------------------------------------------------------------------
-  # Attacker web server (Next.js) — the page the victim is lured to.
-  # Serves the exploit and an attacker-marker at /internal/secret so the
-  # exploit can tell which side of the rebind it is currently talking to.
+  # Attacker web — NestJS backend serving a static React (Next.js) lure site.
+  # It also answers /internal/secret with an attacker marker, so the exploit can
+  # tell which side of the rebind it is currently talking to.
   # ---------------------------------------------------------------------------
   attacker-web:
     build: ./attacker-web
@@ -42,15 +42,23 @@ services:
     environment:
       PORT: "8080"
       NODE_ENV: production
-      DNS_CONTROL_URL: "http://10.88.0.53:8053"
-      # Out-of-band lab control: the defender step toggles the Host defense and
-      # the CTF step verifies the flag by proxying to the internal service.
-      INTERNAL_CONTROL_URL: "http://10.88.0.20:8080"
+    volumes:
+      # The student completes the exploit here; it is served live (no rebuild),
+      # so editing this file and reloading the lure page runs the new version.
+      - ./attacker-web/frontend/public/exploit.js:/app/public/exploit.js:ro
     ports:
       - "8081:8080"     # view the attacker page from the host (will NOT rebind from host)
     networks:
       labnet:
         ipv4_address: 10.88.0.10
+    healthcheck:
+      # The victim browser waits for this, so it never opens before the lure is
+      # serving (no "can't connect, reload manually" on first launch).
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/internal/secret"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
     restart: unless-stopped
 
   # ---------------------------------------------------------------------------
@@ -116,10 +124,14 @@ services:
     networks:
       - labnet
     depends_on:
-      - dns-server
-      - attacker-web
-      - internal-service
-      - attacker-collector
+      dns-server:
+        condition: service_started
+      internal-service:
+        condition: service_started
+      attacker-collector:
+        condition: service_started
+      attacker-web:
+        condition: service_healthy   # open the lure only once it is serving
     restart: unless-stopped
 
 networks:

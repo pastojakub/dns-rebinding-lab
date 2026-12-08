@@ -1,27 +1,32 @@
-# ---- deps ----
-FROM node:20-alpine AS deps
-WORKDIR /app
-COPY package.json ./
-RUN npm install
+# =============================================================================
+# Attacker web = NestJS backend that serves a statically-exported Next.js (React)
+# lure site plus the pre-rebind /internal/secret marker. No Next.js server runs.
+# =============================================================================
 
-# ---- build ----
-FROM node:20-alpine AS build
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
-COPY . .
+# ---- build the React frontend (static export -> /out) ----
+FROM node:20-alpine AS frontend
+WORKDIR /frontend
+COPY frontend/package.json ./
+RUN npm install
+COPY frontend/ ./
 RUN npm run build
 
-# ---- runtime (custom Next.js server) ----
+# ---- build the NestJS backend (-> /dist) ----
+FROM node:20-alpine AS backend
+WORKDIR /backend
+COPY backend/package.json ./
+RUN npm install
+COPY backend/ ./
+RUN npm run build
+
+# ---- runtime: Nest serves the exported site + the API ----
 FROM node:20-alpine AS run
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=8080
-ENV HOSTNAME=0.0.0.0
-COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/.next ./.next
-COPY --from=build /app/public ./public
-COPY --from=build /app/next.config.js ./next.config.js
-COPY --from=build /app/server.js ./server.js
-COPY --from=build /app/package.json ./package.json
+COPY backend/package.json ./
+RUN npm install --omit=dev
+COPY --from=backend /backend/dist ./dist
+COPY --from=frontend /frontend/out ./public
 EXPOSE 8080
-CMD ["node", "server.js"]
+CMD ["node", "dist/main.js"]

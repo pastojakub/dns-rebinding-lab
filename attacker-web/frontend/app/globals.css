@@ -1,0 +1,52 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---- design tokens: the single source of truth for the whole site ---- */
+:root {
+  --paper: #faf9f6;
+  --ink: #1a1a1a;
+  --muted: #6f6a60;
+  --line: #e6e1d6;
+  --card: #f2eee5;
+  --accent: #a23a2c;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans), system-ui, sans-serif;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: var(--accent);
+    color: var(--paper);
+  }
+}
+
+@layer components {
+  /* Long-form reading column: generous rhythm, serif-paired headings. */
+  .prose-editorial > p {
+    margin-top: 1.35rem;
+    font-size: 1.1875rem;
+    line-height: 1.8;
+  }
+  .prose-editorial > p:first-child {
+    margin-top: 0;
+  }
+  /* Drop cap on the opening paragraph — a small print-inspired flourish. */
+  .prose-editorial > p:first-of-type::first-letter {
+    font-family: var(--font-display), serif;
+    float: left;
+    font-size: 3.4rem;
+    line-height: 0.82;
+    padding: 0.1rem 0.6rem 0 0;
+    color: var(--accent);
+  }
+}
