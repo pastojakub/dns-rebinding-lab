@@ -1,27 +1,27 @@
 # Cvičenie: DNS Rebinding (pre študenta)
 
-Toto je praktická úloha k prednáške o DNS rebindingu. Sám napíšeš exploit, ulove
-**FLAG** z internej služby a nakoniec si vymeníš rolu za obrancu a útok zastavíš.
+Praktická úloha k prednáške o DNS rebindingu. Si v roli útočníka. Všetko okolo
+už máš pripravené: **návnadovú stránku**, **škodlivý DNS server** a **collector**
+na ukradnuté dáta. Tvojou úlohou je **dokončiť samotný exploit** a prečítať cez
+neho interné dáta obete.
 
 > ⏱️ **Koľko to trvá:** pochopiť mechanizmus a doplniť exploit zaberie zhruba
 > **15–30 minút**. Nie je to „klikni a hotovo" — treba porozumieť, prečo to
-> funguje. Keď sa zasekneš, na stránke je tlačidlo **„Zobraz riešenie"**.
+> funguje.
 
 ---
 
 ## Ako to funguje v rámci predmetu
 
-- **Na hodine** učiteľ útok **odprezentuje** (ukáže hotové riešenie a priebeh).
-  Celé riešiť naživo v triede sa nedá stihnúť — preto je to demonštrácia.
-- **Samostatne / doma** si lab spustíš **na vlastnom stroji** a prejdeš si všetky
-  4 úlohy sám. Toto je tá časť, kde si to reálne vyskúšaš.
+- **Na hodine** sa útok odprezentuje (hotový exploit + priebeh).
+- **Samostatne / doma** si lab spustíš na vlastnom stroji a exploit dokončíš sám.
 
 ---
 
 ## Čo potrebuješ
 
 - **Docker Desktop** (Windows / macOS / Linux). Nič iné — všetko beží v kontajneroch.
-- **git** (na stiahnutie repozitára).
+- **git** a textový editor.
 
 ## Spustenie
 
@@ -31,45 +31,72 @@ cd dns-rebinding-lab
 docker compose up --build        # počkaj, kým beží všetkých 5 kontajnerov
 ```
 
-Potom otvor vo svojom prehliadači:
+Otvor vo svojom prehliadači:
 
-- **Obeťin prehliadač (cvičenie)** → <http://localhost:13002>
-  Reálny Firefox v kontajneri (noVNC). Otvorí `http://rebind.lab:8080`.
-  Ak vidíš starú stránku, znova načítaj `http://rebind.lab:8080` (F5).
-- **Collector útočníka** (kam pristane korisť) → <http://localhost:9009>
+- **Prehliadač obete (noVNC)** → <http://localhost:13002>
+  Reálny Firefox v kontajneri. Otvorí návnadovú stránku na `http://rebind.lab:8080`
+  — vyzerá ako obyčajný web. Útok beží **ticho na pozadí**.
+- **Collector útočníka** → <http://localhost:9009>
+  Sem pristane korisť, keď ju exploit exfiltruje.
 
 ---
 
-## Úlohy (4)
+## Čo je tvoj exploit
 
-### 1 · Napíš a spusti exploit
-V editore je šablóna s miestami `// TODO`. Doplň:
-- **same-origin** request na internú cestu `/internal/secret`,
-- podmienku, ktorá rozpozná, že už hovoríš s internou službou
-  (porovnaj pole `data.source`),
-- zachytenie koristi.
+Návnadová stránka pri načítaní automaticky spustí súbor:
 
-Klikni **▶ Spusti exploit**. V konzole uvidíš pokusy: najprv `source=attacker`
-(DNS ešte mieri na útočníka), po pár sekundách sa udeje **rebind** a objaví sa
-interná odpoveď.
+```
+attacker-web/frontend/public/exploit.js
+```
 
-K dispozícii máš funkcie: `arm()`, `sleep(ms)`, `log(msg)`, `fetch(url)`,
-`exfiltrate(obj)`, `submitFlag(str)`.
+Je to obyčajný JavaScript, ktorý beží v origine stránky (`http://rebind.lab:8080`).
+Tento súbor je **mountnutý do bežiaceho kontajnera**, takže keď ho upravíš a
+znova načítaš stránku obete, spustí sa nová verzia — **bez rebuildu**.
 
-### 2 · Ulove a over FLAG
-Z internej odpovede vytiahni `data.flag` a odovzdaj ho cez
-`submitFlag(data.flag)` (alebo ho vlož do políčka a klikni **Over**). Flag sa
-overuje na serveri — nedá sa uhádnuť, musíš ho naozaj prečítať po rebinde.
+V súbore sú dve miesta `// TODO`, ktoré musíš dokončiť:
 
-### 3 · Exfiltruj korisť
-Pošli ukradnuté dáta na collector útočníka cez `exfiltrate(data)` a skontroluj
-dashboard na <http://localhost:9009>.
+1. **Rozpoznať rebind.** Kým sa doména neprebindne, hovoríš stále s útočníkom.
+   Zisti, či odpoveď `/internal/secret` už prišla z **internej služby**
+   (nápoveda: pole `data.source`).
+2. **Exfiltrovať korisť.** Pošli ukradnutý objekt na collector útočníka reálnym
+   `fetch` POST-om (collector je tvoj a cross-origin POST príjme).
 
-### 4 · Staň sa obrancom
-V sekcii **„Staň sa obrancom"** zapni validáciu hlavičky `Host` (jeden klik, bez
-reštartu) a spusti svoj exploit **znova**. Tentoraz interná služba vráti **403**
-— rebind sa síce udeje, ale server odmietne útočníkovu doménu v hlavičke `Host`.
-Úloha sa zafarbí nazeleno a collector ostane prázdny.
+Žiadne pomocné funkcie nie sú — používaš bežný `fetch`, `JSON` a `setTimeout`,
+presne ako v reálnom útoku.
+
+## Priebeh
+
+1. Otvor DevTools konzolu v prehliadači obete (`F12`). Exploit do nej loguje
+   každý pokus: najprv `source = attacker` (DNS mieri na útočníka), po pár
+   sekundách sa udeje **rebind** a objaví sa interná odpoveď.
+2. Uprav `exploit.js`, ulož a **znova načítaj** stránku obete (`F5`).
+3. Keď máš oba TODO správne, po rebinde sa korisť vrátane poľa `flag` objaví na
+   **collectore** (<http://localhost:9009>).
+
+> Ak sa rebind nestihne (20 pokusov po 1,5 s), len znova načítaj stránku. DNS sa
+> po každom cykle sám resetuje.
+
+---
+
+## Staň sa obrancom
+
+Teraz si vymeň rolu. Interná služba vie overovať hlavičku `Host`: ak príde
+požiadavka s cudzím názvom (útočníkova doména `rebind.lab`), odmietne ju s
+**403**. Zapni obranu na internej službe:
+
+```bash
+curl -X POST http://localhost:13001/lab/defense \
+  -H "Content-Type: application/json" -d "{\"enabled\":true}"
+```
+
+Znova spusti útok (reload stránky obete). Tentoraz interná služba vráti **403**,
+exploit skončí a collector ostane prázdny. V logu internej služby uvidíš:
+
+```
+[HostGuard] BLOCKED request with untrusted Host="rebind.lab:8080" — possible DNS rebinding
+```
+
+Obranu vypneš rovnakým príkazom s `{"enabled":false}`.
 
 ---
 
@@ -77,10 +104,10 @@ reštartu) a spusti svoj exploit **znova**. Tentoraz interná služba vráti **4
 
 - Pôvod (origin) je **názov hostiteľa**, nie IP. SOP porovnáva názov; útočník ho
   nechá rovnaký a vymení IP za ním.
-- Preto po rebinde je požiadavka **same-origin** a SOP ťa nechá čítať interné
+- Preto je po rebinde požiadavka **same-origin** a SOP ťa nechá čítať interné
   dáta. CORS tu nepomôže (nič nie je cross-origin).
 - Spoľahlivá obrana je **validácia hlavičky `Host`** — útočník do nej nikdy
   nevloží tvoj názov.
 
 > ℹ️ Všetko sú fiktívne, laboratórne dáta v izolovanej sieti. Nikdy nič z tohto
-> nemieri na cudzie systémy.
+> nemieri na cudzie systémy. Jediná zraniteľnosť v labe je DNS rebinding.

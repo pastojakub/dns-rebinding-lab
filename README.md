@@ -14,9 +14,9 @@ practical **defense**. Built for a semester project / live presentation.
 | Container | Stack | Role | Host port |
 |---|---|---|---|
 | `dns-server` | Node + `dns2` | Malicious authoritative DNS. Answers `rebind.lab` with TTL 0 — attacker IP first, then **rebinds** to the internal IP | `5355/udp` |
-| `attacker-web` | **Next.js** | The malicious site the victim visits; serves the exploit | `8081 → 8080` |
+| `attacker-web` | **NestJS** serving a static **React (Next.js)** site | The innocent-looking lure the victim visits; delivers the exploit | `8081 → 8080` |
 | `attacker-collector` | **NestJS** | Receives the stolen data, live dashboard | `9000` |
-| `internal-service` | **NestJS** | Simulated internal API, no auth; holds the "secret". Has the **defense toggle** | `13001 → 8080` |
+| `internal-service` | **NestJS** | Simulated internal API, no auth; holds the "secret". Has the runtime **defense toggle** | `13001 → 8080` |
 | `victim-browser` | Firefox + noVNC | The web client, in a container, resolving through the lab DNS | `13002 → 3000` |
 
 Private network: `10.88.0.0/24` — `dns=.53`, `attacker-web=.10`, `collector=.11`, `internal=.20`.
@@ -40,34 +40,42 @@ own browser:
 
 - **Victim browser** → <http://localhost:13002>
   This is a real Firefox running inside a container (noVNC). It opens
-  `http://rebind.lab:8080` — an **interactive exercise**.
+  `http://rebind.lab:8080` — an **ordinary-looking page**. The attack runs
+  silently in the background.
 - (optional) **Attacker collector** → <http://localhost:9009>
-  The exfiltrated loot shows up here once you capture it.
+  The exfiltrated loot shows up here once the exploit captures it.
 
-### The exercise (hands-on, no terminal needed)
+### The exercise (you are the attacker)
 
-The attacker page is a guided, capture-the-flag exercise with four tasks. The
-student **writes the exploit themselves** — it runs in the page's real origin
-(`http://rebind.lab:8080`), so the rebinding is genuine:
+Everything an attacker would have is already set up: the lure site, the
+malicious DNS and the collector. You complete the **exploit** itself —
+a real file, not a box on a page:
 
-1. **Write & run the exploit.** A starter template with `// TODO`s is provided,
-   plus a *Zobraz riešenie* (show solution) button for a viewer. You fill in the
-   same-origin request, the rebind-detection condition (`source === 'internal-service'`),
-   and the capture. Helpers in scope: `arm()`, `sleep()`, `log()`, `fetch()`,
-   `exfiltrate()`, `submitFlag()`.
-2. **Capture & verify the FLAG** read from the internal service (`data.flag`).
-3. **Exfiltrate** the loot to the attacker's collector.
-4. **Switch hats to the defender:** enable the Host-header defense with one
-   click and re-run your exploit — this time it fails with **403**.
+```
+attacker-web/frontend/public/exploit.js
+```
 
-Progress is tracked live (4 tasks) and persists across reloads.
+It runs automatically in the victim's browser, in the page's real origin
+(`http://rebind.lab:8080`). The file ships with two `// TODO`s:
 
-> **Teaching model:** solving the exploit from scratch live in class isn't
-> realistic (~15–30 min to understand and write it). The intended flow is:
-> the instructor **demonstrates** it (the *Zobraz riešenie* button fills the
-> finished exploit — no live typing), and students then **try it themselves**
-> as lab/homework, each running the lab on their own machine. A student-facing
-> walkthrough is in [`docs/EXERCISE.md`](docs/EXERCISE.md).
+1. **Detect the rebind** — decide whether `/internal/secret` is now served by the
+   internal service (hint: `data.source === 'internal-service'`).
+2. **Exfiltrate the loot** — POST the stolen object (including the `flag`) to the
+   attacker's collector.
+
+No helper functions — just real `fetch`, `JSON` and `setTimeout`. `exploit.js`
+is **volume-mounted**, so editing it and reloading the victim page runs the new
+version with no rebuild. Watch it work in the victim's **DevTools console**
+(`F12`) and on the **collector** (<http://localhost:9009>).
+
+> **Run the finished exploit** (demo): copy the reference solution over the file,
+> then reload the page.
+>
+> ```bash
+> cp attacker-web/exploit.solution.js attacker-web/frontend/public/exploit.js
+> ```
+>
+> A student-facing walkthrough is in [`docs/EXERCISE.md`](docs/EXERCISE.md).
 
 > If the victim Firefox doesn't auto-open the page, click the address bar inside
 > the noVNC window and go to `http://rebind.lab:8080` manually.
@@ -76,25 +84,27 @@ Progress is tracked live (4 tasks) and persists across reloads.
 
 ## Run the DEFENSE and see the attack fail
 
-This is **task 4 of the exercise**, done from the browser — no restart needed.
-On the attacker page, use the **"Staň sa obrancom"** panel to toggle the
-Host-header defense on, then click **▶ Spusti exploit** again. The rebind still
-happens, but the internal service inspects the `Host` header, sees the
-attacker's domain (`rebind.lab`) instead of its own, and returns **403**. The
-console shows the 403, the defender task ticks green, and nothing reaches the
-collector.
+Enable Host-header validation on the internal service at runtime (no restart):
+
+```bash
+curl -X POST http://localhost:13001/lab/defense \
+  -H "Content-Type: application/json" -d "{\"enabled\":true}"
+```
+
+Reload the victim page. The rebind still happens, but the internal service
+inspects the `Host` header, sees the attacker's domain (`rebind.lab`) instead of
+its own, and returns **403** — nothing reaches the collector. Turn it back off
+with `{"enabled":false}`.
 
 > The defense can also be pre-set at startup via `DEFENSE_ENABLED: "true"` in
-> `docker-compose.yml` (it seeds the initial state); the in-page toggle then
-> flips it at runtime through the internal service's `/lab/defense` control
-> endpoint.
+> `docker-compose.yml` (it seeds the initial state).
 
 ---
 
 ## How it works (short version)
 
 1. The victim opens `http://rebind.lab:8080`. The lab DNS answers with the
-   **attacker's** IP, so the attacker's page + exploit JS load.
+   **attacker's** IP, so the attacker's lure page + exploit JS load.
 2. The exploit repeatedly fetches the **same-origin** URL `/internal/secret`.
 3. After a few seconds the DNS **rebinds**: `rebind.lab` now resolves to the
    **internal service's** IP (TTL 0 means the browser re-asks and believes the
@@ -112,8 +122,8 @@ and [`docs/DEFENSE.md`](docs/DEFENSE.md) for the full write-up, and
 
 ## Inspecting the pieces individually
 
-- Attacker page from the host (won't rebind — host DNS isn't the lab DNS, but you
-  can read the UI): <http://localhost:8081>
+- Lure page from the host (won't rebind — host DNS isn't the lab DNS, but you
+  can read the page): <http://localhost:8081>
 - Internal service directly: <http://localhost:13001> and
   <http://localhost:13001/internal/secret>
 - Watch the DNS decisions live: `docker compose logs -f dns-server`
@@ -138,7 +148,10 @@ docker compose down -v             # ...and remove the network
 .
 ├─ docker-compose.yml        # the whole lab, one file
 ├─ dns-server/               # malicious authoritative DNS (Node + dns2)
-├─ attacker-web/             # attacker site + exploit (Next.js)
+├─ attacker-web/             # lure site (NestJS backend + static React frontend)
+│   ├─ backend/              #   NestJS: serves the site + /internal/secret marker
+│   ├─ frontend/             #   Next.js (static export): the lure page + public/exploit.js
+│   └─ exploit.solution.js   #   reference solution (instructor/demo)
 ├─ attacker-collector/       # exfil collector + dashboard (NestJS)
 ├─ internal-service/         # simulated internal target + defense (NestJS)
 ├─ victim-browser/profile/   # Firefox profile (user.js: short DNS cache, no cache)
@@ -156,9 +169,9 @@ This lab accelerates — but does not fake — the attack so it fits a live demo
 - The attacker and internal servers use **`Connection: close`** (a 1 ms
   keep-alive timeout), so the browser must open a new connection — and
   re-resolve DNS — on every poll.
-- The attacker page **arms** the rebind when it loads (`/api/arm`), so the DNS
-  flips to the internal IP a few seconds later and then auto-resets. Just reload
-  the page to run the demo again.
+- The malicious DNS **auto-arms** on the first query for `rebind.lab`: it serves
+  the attacker IP for a few seconds (so the lure + exploit load), then flips to
+  the internal IP, then auto-resets. Just reload the page to run the demo again.
 
 The mechanism (SOP sees an unchanged hostname while the IP is swapped) is exactly
 the real attack; only the timing is tightened.
