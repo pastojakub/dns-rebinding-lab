@@ -24,6 +24,20 @@ Thumbs.db
 .idea/
 .vscode/
 
+# victim Firefox profile: ignore volatile runtime state (keeps the repo clean;
+# the tuned prefs live in user.js, which is tracked)
+victim-browser/profile/sessionstore-backups/
+victim-browser/profile/sessionCheckpoints.json
+victim-browser/profile/recovery*.*lz4
+victim-browser/profile/*.sqlite-wal
+victim-browser/profile/*.sqlite-shm
+victim-browser/profile/cache2/
+victim-browser/profile/lock
+victim-browser/profile/.parentlock
+
+# office lock/temp files
+~$*
+
 # assignment brief (not part of the lab)
 Pastorek_sem_praca_zadanie.pdf
 *.pdf

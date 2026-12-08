@@ -27,3 +27,28 @@ user_pref("toolkit.telemetry.reportingpolicy.firstRun", false);
 user_pref("browser.startup.homepage_override.mstone", "ignore");
 user_pref("trailhead.firstrun.didSeeAboutWelcome", true);
 user_pref("browser.aboutConfig.showWarning", false);
+
+// --- clean start: open ONLY the lure, never restore old tabs ---
+// Startup page 0 = blank; the lure URL is passed on the command line, so the
+// browser opens exactly one tab with http://rebind.lab:8080 and nothing else.
+user_pref("browser.startup.page", 0);
+user_pref("browser.sessionstore.resume_from_crash", false);
+user_pref("browser.sessionstore.max_resumed_crashes", 0);
+user_pref("browser.sessionstore.resume_session_once", false);
+user_pref("browser.sessionstore.restore_on_demand", false);
+// No "restore previous session" / "tab crashed" bars, no close warnings.
+user_pref("browser.tabs.warnOnClose", false);
+user_pref("browser.tabs.warnOnCloseOtherTabs", false);
+user_pref("browser.warnOnQuit", false);
+user_pref("browser.sessionstore.max_tabs_undo", 0);
+// A clean, empty new-tab page and no onboarding tours.
+user_pref("browser.newtabpage.enabled", false);
+user_pref("browser.newtabpage.activity-stream.showSponsoredTopSites", false);
+user_pref("browser.messaging-system.whatsNewPanel.enabled", false);
+user_pref("browser.uitour.enabled", false);
+// Hide the bookmarks toolbar so the chrome is tidy; keep the address bar
+// visible — it shows that the origin stays http://rebind.lab:8080 the whole time.
+user_pref("browser.toolbars.bookmarks.visibility", "never");
+// No update nags inside the lab.
+user_pref("app.update.auto", false);
+user_pref("browser.search.update", false);
