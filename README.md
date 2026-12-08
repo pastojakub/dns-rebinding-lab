@@ -48,7 +48,13 @@ own browser:
 ### The exercise (you are the attacker)
 
 The lure site and the collector are already set up. You build **both sides of
-the attack** yourself — real files, not boxes on a page.
+the attack** yourself — real files, not boxes on a page. You edit **only these
+two files** (each has `// TODO` markers; nothing else needs changing):
+
+| File | What you write |
+|---|---|
+| `dns-server/src/index.js` | `rebindAnswer()` — the rebind (IP by phase + TTL 0) |
+| `attacker-web/frontend/public/exploit.js` | rebind detection + exfiltration |
 
 **1 — the malicious DNS (the rebind):** `dns-server/src/index.js`
 

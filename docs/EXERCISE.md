@@ -5,7 +5,20 @@ pripravené **návnadovú stránku** a **collector** na ukradnuté dáta. Tvojou
 je postaviť **samotný útok** — doplniť **škodlivý DNS (rebind)** aj **exploit** —
 a prečítať cez ne interné dáta obete.
 
-> ⏱️ **Koľko to trvá:** pochopiť mechanizmus a doplniť exploit zaberie zhruba
+## Čo upravuješ (a čo nie)
+
+Píšeš **iba do týchto dvoch súborov**. Všetko ostatné je hotové — **nič iné nemeň**:
+
+| # | Súbor | Čo doplníš | Kde |
+|---|---|---|---|
+| 1 | `dns-server/src/index.js` | funkciu `rebindAnswer()` — výber IP + TTL 0 | [Časť 1](#časť-1--škodlivý-dns-rebind) |
+| 2 | `attacker-web/frontend/public/exploit.js` | detekciu rebindu a exfiltráciu | [Časť 2](#časť-2--exploit) |
+
+V oboch súboroch nájdeš presné miesta označené `// TODO`. Ak sa zasekneš, riešenia
+sú v `dns-server/index.solution.js` a `attacker-web/exploit.solution.js` (pozri
+ich až potom, čo to sám skúsiš).
+
+> ⏱️ **Koľko to trvá:** pochopiť mechanizmus a doplniť oba súbory zaberie zhruba
 > **15–30 minút**. Nie je to „klikni a hotovo" — treba porozumieť, prečo to
 > funguje.
 
@@ -14,7 +27,7 @@ a prečítať cez ne interné dáta obete.
 ## Ako to funguje v rámci predmetu
 
 - **Na hodine** sa útok odprezentuje (hotový exploit + priebeh).
-- **Samostatne / doma** si lab spustíš na vlastnom stroji a exploit dokončíš sám.
+- **Samostatne / doma** si lab spustíš na vlastnom stroji a oba súbory doplníš sám.
 
 ---
 
