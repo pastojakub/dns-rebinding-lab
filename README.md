@@ -48,19 +48,23 @@ own browser:
 ### The exercise (you are the attacker)
 
 The lure site and the collector are already set up. You build **both sides of
-the attack** yourself — real files, not boxes on a page. You edit **only these
-two files** (each has `// TODO` markers; nothing else needs changing):
+the attack** yourself, from scratch — no scaffolding. You edit **only these two
+files** (nothing else needs changing):
 
 | File | What you write |
 |---|---|
-| `dns-server/src/index.js` | `rebindAnswer()` — the rebind (IP by phase + TTL 0) |
-| `attacker-web/frontend/public/exploit.js` | rebind detection + exfiltration |
+| `dns-server/src/index.js` | the whole `answerRebindHost()` — the rebind |
+| `attacker-web/frontend/public/exploit.js` | the whole exploit (loop, detection, exfiltration) |
 
 **1 — the malicious DNS (the rebind):** `dns-server/src/index.js`
 
-The dns2 server is wired up; you complete `rebindAnswer()` with two `// TODO`s —
-return the attacker IP first and the internal IP after `REBIND_AFTER` seconds,
-with a TTL that stops the browser from caching. Mounted as a volume:
+The dns2 server, AAAA handling and upstream forwarding are given; you write the
+entire `answerRebindHost(name, response)` that answers A queries for
+`rebind.lab`: keep your own timer, serve the attacker IP for the first
+`REBIND_AFTER` seconds then the internal IP (the rebind), pick a TTL that stops
+the browser from caching, reset after the window, and push a proper A record.
+Until it returns at least the attacker IP, `rebind.lab` will not resolve and the
+page will not even load — start there. Mounted as a volume:
 
 ```bash
 docker compose restart dns-server    # apply your change, no rebuild
@@ -70,17 +74,14 @@ docker compose logs -f dns-server    # watch it flip .10 -> .20 with ttl 0
 **2 — the exploit:** `attacker-web/frontend/public/exploit.js`
 
 It runs automatically in the victim's browser, in the page's real origin
-(`http://rebind.lab:8080`). Two `// TODO`s:
-
-1. **Detect the rebind** — decide whether `/internal/secret` is now served by the
-   internal service (hint: `data.source === 'internal-service'`).
-2. **Exfiltrate the loot** — POST the stolen object (including the `flag`) to the
-   attacker's collector.
-
-No helper functions — just real `fetch`, `JSON` and `setTimeout`. `exploit.js` is
-volume-mounted too, so editing it and reloading the victim page runs the new
-version. Watch it work in the victim's **DevTools console** (`F12`) and on the
-**collector** (<http://localhost:9009>).
+(`http://rebind.lab:8080`). The file is **empty** — you write the whole thing:
+poll `/internal/secret` long enough (spacing attempts out, no caching), tolerate
+a thrown fetch when the socket resets, detect when the response finally comes
+from the internal service (`source === 'internal-service'`), exfiltrate the whole
+object to the collector with a cross-origin JSON `POST`, and stop on a `403`
+(defense on). No helper functions — just real `fetch`, `JSON` and `setTimeout`.
+Watch it in the victim's **DevTools console** (`F12`) and on the **collector**
+(<http://localhost:9009>).
 
 > **Run the finished attack** (demo): copy both reference solutions, then restart
 > the DNS and reload the page.
@@ -163,7 +164,7 @@ docker compose down -v             # ...and remove the network
 .
 ├─ docker-compose.yml        # the whole lab, one file
 ├─ dns-server/               # malicious authoritative DNS (Node + dns2)
-│   ├─ src/index.js          #   you complete rebindAnswer() (the rebind)
+│   ├─ src/index.js          #   you write answerRebindHost() (the rebind)
 │   └─ index.solution.js     #   reference solution (instructor/demo)
 ├─ attacker-web/             # lure site (NestJS backend + static React frontend)
 │   ├─ backend/              #   NestJS: serves the site + /internal/secret marker

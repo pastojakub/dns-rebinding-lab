@@ -3,20 +3,13 @@
 /*
  * Malicious authoritative DNS server for the DNS rebinding lab.
  * -----------------------------------------------------------------------------
- * This is the OTHER half of the attack (the exploit is the first half). It is
- * authoritative for `rebind.lab`. You — the attacker — control it.
+ * This is the attacker's half of the rebind (the exploit is the other half).
+ * The dns2 server, IPv6/AAAA handling, upstream forwarding and the static
+ * helper names are all wired up for you.
  *
- * YOUR TASK: complete rebindAnswer() below so this resolver performs the actual
- * DNS rebind. Everything else (the dns2 server, IPv6/AAAA handling, upstream
- * forwarding, the per-victim clock) is already wired up.
- *
- * How the clock works: the first A query for `rebind.lab` starts a timer
- * (armedAt). `rebindAnswer` is then called with how many seconds have passed,
- * and decides which IP and TTL to return. After the full window the clock
- * resets, so the next page load starts a fresh cycle.
- *
- * Everything that is NOT a lab name is forwarded to a real upstream resolver so
- * the victim container keeps normal connectivity.
+ * WRITE THE REBIND YOURSELF. Complete answerRebindHost() below — the whole A
+ * answer for rebind.lab is yours to build, including the timer, the phases, the
+ * TTL and the DNS record. There is no scaffolding beyond the helpers listed.
  */
 
 const dns2 = require('dns2');
@@ -30,53 +23,52 @@ const REBIND_AFTER = parseInt(process.env.REBIND_AFTER_SECONDS || '5', 10);
 const INTERNAL_HOLD = parseInt(process.env.INTERNAL_HOLD_SECONDS || '12', 10);
 const UPSTREAM_DNS = process.env.UPSTREAM_DNS || '1.1.1.1';
 
-// Stable helper names, always resolving to the same container.
+// Stable helper names, always resolving to the same container (given).
 const STATIC_RECORDS = {
   'attacker.lab': ATTACKER_IP,
   'internal.lab': INTERNAL_IP,
   'collector.lab': COLLECTOR_IP,
 };
 
-// ============================================================================
-// YOUR REBIND LOGIC  (complete the two TODOs)
-// ----------------------------------------------------------------------------
-// Decide what to answer for an A query for rebind.lab. `secondsSinceFirstSeen`
-// is how long ago the victim first resolved this name — your rebind clock.
-//
-// The whole point of DNS rebinding:
-//   - For the first REBIND_AFTER seconds, send the victim to the ATTACKER
-//     (10.88.0.10), so your lure page + exploit load from your own server.
-//   - After that, hand out the INTERNAL service's IP (10.88.0.20) for the SAME
-//     name. The hostname never changes, so the browser still thinks it is the
-//     same origin — that flip is the rebind.
-//   - Use a TTL that stops the browser from caching the answer, so it
-//     re-resolves on the next connection and actually sees the new IP.
-//
-// Return { address, ttl }.
-// ============================================================================
-function rebindAnswer(secondsSinceFirstSeen) {
-  // TODO 1 — choose the IP: ATTACKER_IP first, then INTERNAL_IP after
-  //          REBIND_AFTER seconds have passed.
-  const address = ATTACKER_IP; // <-- replace this
-
-  // TODO 2 — choose the TTL that tells the browser to NEVER cache this record.
-  const ttl = 30; // <-- replace this
-
-  return { address, ttl };
-}
-
 function now() {
-  return Date.now() / 1000;
+  return Date.now() / 1000; // epoch seconds
 }
 
 function log(msg) {
   console.log(`[${new Date().toISOString()}] ${msg}`);
 }
 
-// ---- rebind clock ------------------------------------------------------------
-let armedAt = 0; // epoch seconds when the current rebind cycle started
+// ============================================================================
+// YOUR MALICIOUS DNS — the rebind (write all of it)
+// ----------------------------------------------------------------------------
+// answerRebindHost() is called for every A query for rebind.lab. Build the
+// answer yourself and push it onto `response.answers`.
+//
+// You have: ATTACKER_IP ('10.88.0.10'), INTERNAL_IP ('10.88.0.20'),
+//           REBIND_AFTER (5s), INTERNAL_HOLD (10s), now(), log(), Packet.
+//
+// Requirements (all of it):
+//   1. Keep a per-cycle clock. The first query of a cycle starts it.
+//   2. For the first REBIND_AFTER seconds answer with ATTACKER_IP (so the lure
+//      page + exploit load). After that, for INTERNAL_HOLD seconds, answer with
+//      INTERNAL_IP — that flip is the rebind.
+//   3. Use a TTL that forbids caching, so the browser re-resolves every time
+//      and actually sees the new IP.
+//   4. After the full window, reset the clock so the next page load starts a
+//      fresh cycle.
+//   5. Push a proper A record onto response.answers:
+//        { name, type: Packet.TYPE.A, class: Packet.CLASS.IN, ttl, address }
+//
+// Tip: until step 2 returns ATTACKER_IP, rebind.lab will not resolve at all and
+// the victim cannot even load the page — so start there.
+// ============================================================================
+let rebindClock = 0; // you may use this for the timer (or your own state)
 
-// ---- DNS server --------------------------------------------------------------
+function answerRebindHost(name, response) {
+  // TODO: implement the rebind. Push your A record(s) onto response.answers.
+}
+
+// ---- DNS server (given) ------------------------------------------------------
 const upstream = dns2.UDPClient({ dns: UPSTREAM_DNS });
 
 async function forward(name, type) {
@@ -104,28 +96,9 @@ const server = dns2.createServer({
       return send(response);
     }
 
+    // The rebind host: hand off to YOUR code.
     if (name === REBIND_HOST && type === Packet.TYPE.A) {
-      // Start (or continue) the per-victim clock.
-      if (!armedAt) {
-        armedAt = now();
-        log(`AUTO-ARM — clock started for ${REBIND_HOST}`);
-      }
-      const elapsed = now() - armedAt;
-
-      // >>> your rebindAnswer() decides the IP and TTL <<<
-      const { address, ttl } = rebindAnswer(elapsed);
-
-      response.answers.push({
-        name,
-        type: Packet.TYPE.A,
-        class: Packet.CLASS.IN,
-        ttl,
-        address,
-      });
-      log(`A ${name} -> ${address}  (ttl ${ttl}, t+${elapsed.toFixed(1)}s)`);
-
-      // After the full window, reset so the next page load starts fresh.
-      if (elapsed >= REBIND_AFTER + INTERNAL_HOLD) armedAt = 0;
+      answerRebindHost(name, response);
       return send(response);
     }
 

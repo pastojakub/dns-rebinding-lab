@@ -3,9 +3,9 @@
 /*
  * index.solution.js — reference solution for the malicious DNS (instructor/demo).
  * =============================================================================
- * This is the completed version of dns-server/src/index.js (only rebindAnswer()
- * differs). To run the demo with a working rebind, copy it over the student
- * file and restart the DNS container:
+ * Completed version of dns-server/src/index.js (only answerRebindHost differs).
+ * To run the demo with a working rebind, copy it over the student file and
+ * restart the DNS container:
  *
  *   cp dns-server/index.solution.js dns-server/src/index.js
  *   docker compose restart dns-server
@@ -30,15 +30,6 @@ const STATIC_RECORDS = {
   'collector.lab': COLLECTOR_IP,
 };
 
-// ---- the rebind, solved -----------------------------------------------------
-function rebindAnswer(secondsSinceFirstSeen) {
-  // Attacker first (lure + exploit load), then rebind to the internal service.
-  const address = secondsSinceFirstSeen < REBIND_AFTER ? ATTACKER_IP : INTERNAL_IP;
-  // TTL 0 — never cache, so the browser re-resolves and sees the new IP.
-  const ttl = 0;
-  return { address, ttl };
-}
-
 function now() {
   return Date.now() / 1000;
 }
@@ -47,8 +38,35 @@ function log(msg) {
   console.log(`[${new Date().toISOString()}] ${msg}`);
 }
 
-let armedAt = 0;
+// ---- the rebind, solved -----------------------------------------------------
+let rebindClock = 0;
 
+function answerRebindHost(name, response) {
+  // 1. Start the per-cycle clock on the first query.
+  if (!rebindClock) {
+    rebindClock = now();
+    log(`AUTO-ARM — clock started for ${name}`);
+  }
+  const elapsed = now() - rebindClock;
+
+  // 2. Attacker first, then rebind to the internal service.
+  const address = elapsed < REBIND_AFTER ? ATTACKER_IP : INTERNAL_IP;
+
+  // 3+5. TTL 0 (never cache) and a proper A record.
+  response.answers.push({
+    name,
+    type: Packet.TYPE.A,
+    class: Packet.CLASS.IN,
+    ttl: 0,
+    address,
+  });
+  log(`A ${name} -> ${address}  (ttl 0, t+${elapsed.toFixed(1)}s)`);
+
+  // 4. Reset after the full window so the next load starts fresh.
+  if (elapsed >= REBIND_AFTER + INTERNAL_HOLD) rebindClock = 0;
+}
+
+// ---- DNS server (given) ------------------------------------------------------
 const upstream = dns2.UDPClient({ dns: UPSTREAM_DNS });
 
 async function forward(name, type) {
@@ -76,21 +94,7 @@ const server = dns2.createServer({
     }
 
     if (name === REBIND_HOST && type === Packet.TYPE.A) {
-      if (!armedAt) {
-        armedAt = now();
-        log(`AUTO-ARM — clock started for ${REBIND_HOST}`);
-      }
-      const elapsed = now() - armedAt;
-      const { address, ttl } = rebindAnswer(elapsed);
-      response.answers.push({
-        name,
-        type: Packet.TYPE.A,
-        class: Packet.CLASS.IN,
-        ttl,
-        address,
-      });
-      log(`A ${name} -> ${address}  (ttl ${ttl}, t+${elapsed.toFixed(1)}s)`);
-      if (elapsed >= REBIND_AFTER + INTERNAL_HOLD) armedAt = 0;
+      answerRebindHost(name, response);
       return send(response);
     }
 

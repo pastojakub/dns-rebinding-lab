@@ -11,8 +11,8 @@ Píšeš **iba do týchto dvoch súborov**. Všetko ostatné je hotové — **ni
 
 | # | Súbor | Čo doplníš | Kde |
 |---|---|---|---|
-| 1 | `dns-server/src/index.js` | funkciu `rebindAnswer()` — výber IP + TTL 0 | [Časť 1](#časť-1--škodlivý-dns-rebind) |
-| 2 | `attacker-web/frontend/public/exploit.js` | detekciu rebindu a exfiltráciu | [Časť 2](#časť-2--exploit) |
+| 1 | `dns-server/src/index.js` | celú funkciu `answerRebindHost()` — rebind | [Časť 1](#časť-1--škodlivý-dns-rebind) |
+| 2 | `attacker-web/frontend/public/exploit.js` | celý exploit (loop, detekcia, exfiltrácia) | [Časť 2](#časť-2--exploit) |
 
 V oboch súboroch nájdeš presné miesta označené `// TODO`. Ak sa zasekneš, riešenia
 sú v `dns-server/index.solution.js` a `attacker-web/exploit.solution.js` (pozri
@@ -62,15 +62,24 @@ Najprv rozbehni samotný rebind. Dopĺňaš súbor:
 dns-server/src/index.js
 ```
 
-Je to tvoj autoritatívny DNS server pre `rebind.lab`. Celá obsluha dopytov je
-hotová; ty doplníš jednu funkciu `rebindAnswer(secondsSinceFirstSeen)` s dvoma
-`// TODO`:
+Je to tvoj autoritatívny DNS server pre `rebind.lab`. Server (dns2, upstream,
+AAAA, statické názvy) je daný; ty napíšeš **celú** funkciu
+`answerRebindHost(name, response)`, ktorá sa volá pre každý A dopyt na
+`rebind.lab`. Žiadne pomôcky — všetko doplníš sám:
 
-1. **Vyber IP.** Prvých `REBIND_AFTER` sekúnd vracaj IP útočníka (`10.88.0.10`),
-   aby sa načítala návnada a exploit. Potom vracaj IP internej služby
+1. **Vlastný časovač (per cyklus).** Prvý dopyt cyklus naštartuje. Máš k dispozícii
+   `now()` (epoch sekundy) a premennú `rebindClock`.
+2. **Fázy.** Prvých `REBIND_AFTER` sekúnd vracaj IP útočníka (`10.88.0.10`), aby sa
+   načítala návnada a exploit. Potom `INTERNAL_HOLD` sekúnd IP internej služby
    (`10.88.0.20`) — to je ten **rebind** (rovnaký názov, iná IP).
-2. **Vyber TTL.** Takú hodnotu, aby prehliadač záznam **vôbec necachoval** a pri
-   ďalšom spojení sa spýtal znova (a dostal novú IP).
+3. **TTL.** Takú hodnotu, aby prehliadač záznam **vôbec necachoval** a pri ďalšom
+   spojení sa spýtal znova.
+4. **Reset.** Po celom okne vynuluj časovač, nech ďalšie načítanie začne odznova.
+5. **Poskladaj A záznam** a pushni ho do `response.answers`:
+   `{ name, type: Packet.TYPE.A, class: Packet.CLASS.IN, ttl, address }`.
+
+> Kým nevráti aspoň IP útočníka, `rebind.lab` sa vôbec nepreloží a stránka sa
+> ani nenačíta — začni tým.
 
 Súbor je mountnutý do kontajnera, takže po úprave stačí:
 
@@ -97,16 +106,19 @@ Je to obyčajný JavaScript, ktorý beží v origine stránky (`http://rebind.la
 Tento súbor je **mountnutý do bežiaceho kontajnera**, takže keď ho upravíš a
 znova načítaš stránku obete, spustí sa nová verzia — **bez rebuildu**.
 
-V súbore sú dve miesta `// TODO`, ktoré musíš dokončiť:
+Súbor je **prázdny** — napíšeš celý exploit sám. Žiadny loop, retry ani pomocná
+funkcia, len to, čo vieš o cieli. Tvoj kód musí (všetko):
 
-1. **Rozpoznať rebind.** Kým sa doména neprebindne, hovoríš stále s útočníkom.
-   Zisti, či odpoveď `/internal/secret` už prišla z **internej služby**
-   (nápoveda: pole `data.source`).
-2. **Exfiltrovať korisť.** Pošli ukradnutý objekt na collector útočníka reálnym
-   `fetch` POST-om (collector je tvoj a cross-origin POST príjme).
+1. **Opakovane sa pýtať** `/internal/secret`. Rebind príde po pár sekundách, takže
+   to skúšaj dosť dlho a pokusy rozostup (nie tesná slučka). Fetchuj bez cache.
+2. **Prežiť výnimku** (reset spojenia pri preklopení) aj predrebindový marker
+   útočníka (`source: "attacker"`).
+3. **Rozpoznať**, že už hovoríš s internou službou (`source: "internal-service"`),
+   prečítať odpoveď a **exfiltrovať** celý objekt na collector reálnym `fetch`
+   POST-om (JSON).
+4. **Pri `403`** (zapnutá obrana) to zahlásiť a skončiť.
 
-Žiadne pomocné funkcie nie sú — používaš bežný `fetch`, `JSON` a `setTimeout`,
-presne ako v reálnom útoku.
+Používaš bežný `fetch`, `JSON` a `setTimeout`, presne ako v reálnom útoku.
 
 ## Priebeh
 
@@ -114,7 +126,7 @@ presne ako v reálnom útoku.
    každý pokus: najprv `source = attacker` (DNS mieri na útočníka), po pár
    sekundách sa udeje **rebind** a objaví sa interná odpoveď.
 2. Uprav `exploit.js`, ulož a **znova načítaj** stránku obete (`F5`).
-3. Keď máš oba TODO správne, po rebinde sa korisť vrátane poľa `flag` objaví na
+3. Keď máš exploit hotový, po rebinde sa korisť vrátane poľa `flag` objaví na
    **collectore** (<http://localhost:9009>).
 
 > Ak sa rebind nestihne (20 pokusov po 1,5 s), len znova načítaj stránku. DNS sa
